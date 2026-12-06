@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#17253d">
+  <meta name="description" content="KCL sponsorship and spending tracker">
+  <title>KCL Sponsors and Spendings</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="#sponsors" aria-label="KCL home">
+        <span class="brand-mark" aria-hidden="true">KCL</span>
+        <span class="brand-copy"><strong>KCL</strong><span>Community Cricket</span></span>
+      </a>
+      <div class="header-title">
+        <p class="eyebrow">Together, on and off the field</p>
+        <h1>KCL Sponsors and Spendings</h1>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-shell">
+    <section class="summary-strip" aria-label="Financial summary">
+      <article class="summary-card method-card method-upi"><span>Amount Sponsored to UPI (Account)</span><strong id="summary-upi-sponsored">₹0</strong></article>
+      <article class="summary-card method-card method-upi"><span>Amount Left in UPI (Account)</span><strong id="summary-upi-left">₹0</strong><span class="warning-chip hidden" id="upi-overspent">Overspent</span></article>
+      <article class="summary-card method-card method-cash"><span>Amount Sponsored as Cash</span><strong id="summary-cash-sponsored">₹0</strong></article>
+      <article class="summary-card method-card method-cash"><span>Amount Left as Cash</span><strong id="summary-cash-left">₹0</strong><span class="warning-chip hidden" id="cash-overspent">Overspent</span></article>
+      <article class="summary-card"><span>Total Sponsorship Received</span><strong id="summary-received">₹0</strong></article>
+      <article class="summary-card"><span>Total Promised</span><strong id="summary-promised">₹0</strong></article>
+      <article class="summary-card"><span>Total Spent</span><strong id="summary-spent">₹0</strong></article>
+      <article class="summary-card"><span>Balance</span><strong id="summary-balance">₹0</strong></article>
+    </section>
+    <p id="missing-mode-note" class="missing-mode-note hidden"><span id="missing-mode-count"></span> entries have no payment mode, so these totals may not add up. <a href="#sponsors" id="filter-missing-modes">Show entries</a></p>
+
+    <nav class="tabs" aria-label="Tracker sections">
+      <button class="tab-button active" id="tab-sponsors" type="button" data-tab="sponsors" aria-selected="true">Sponsors</button>
+      <button class="tab-button" id="tab-spendings" type="button" data-tab="spendings" aria-selected="false">Spendings</button>
+    </nav>
+
+    <section id="sponsors-panel" class="tab-panel" aria-labelledby="tab-sponsors">
+      <div class="section-heading">
+        <div><p class="eyebrow red-text">Our supporters</p><h2>Sponsors</h2></div>
+        <div class="section-actions">
+          <button class="button button-light" id="sponsors-csv" type="button">Download CSV</button>
+          <button class="button button-light print-button" type="button">Print / Save as PDF</button>
+          <button class="button button-primary" id="add-sponsor" type="button">+ Add Sponsor</button>
+        </div>
+      </div>
+      <div class="toolbar">
+        <label class="search-field"><span class="visually-hidden">Search sponsors</span><input id="sponsor-search" type="search" placeholder="Search sponsors"></label>
+        <label><span class="visually-hidden">Filter sponsors by type</span><select id="sponsor-type-filter"><option value="">All types</option><option>Cash</option><option>In-kind</option><option>Service</option></select></label>
+        <label><span class="visually-hidden">Filter sponsors by status</span><select id="sponsor-status-filter"><option value="">All statuses</option><option>Received</option><option>Promised</option></select></label>
+        <label><span class="visually-hidden">Filter sponsors by payment mode</span><select id="sponsor-payment-filter"><option value="">All modes</option><option value="Cash">Cash</option><option value="UPI">UPI</option><option value="unset">Not set</option></select></label>
+        <label><span class="visually-hidden">Sort sponsors</span><select id="sponsor-sort"><option value="newest">Newest first</option><option value="largest">Largest amount</option></select></label>
+        <label class="toggle-control"><input type="checkbox" id="wall-toggle"><span>Sponsors Wall</span></label>
+      </div>
+      <div id="sponsors-content" class="content-area" aria-live="polite"></div>
+      <footer id="sponsors-totals" class="list-totals"></footer>
+    </section>
+
+    <section id="spendings-panel" class="tab-panel hidden" aria-labelledby="tab-spendings">
+      <div class="section-heading">
+        <div><p class="eyebrow red-text">The game, made possible</p><h2>Spendings</h2></div>
+        <div class="section-actions">
+          <button class="button button-light" id="spendings-csv" type="button">Download CSV</button>
+          <button class="button button-light print-button" type="button">Print / Save as PDF</button>
+          <button class="button button-primary" id="add-spending" type="button">+ Add Spending</button>
+        </div>
+      </div>
+      <div class="toolbar">
+        <label class="search-field"><span class="visually-hidden">Search spendings</span><input id="spending-search" type="search" placeholder="Search spendings"></label>
+        <label><span class="visually-hidden">Filter by category</span><select id="spending-category-filter"><option value="">All categories</option></select></label>
+        <label class="date-filter"><span class="visually-hidden">From date</span><input id="date-from" type="date" aria-label="From date"></label>
+        <label class="date-filter"><span class="visually-hidden">To date</span><input id="date-to" type="date" aria-label="To date"></label>
+        <label><span class="visually-hidden">Filter spendings by payment mode</span><select id="spending-payment-filter"><option value="">All modes</option><option value="Cash">Cash</option><option value="UPI">UPI</option><option value="unset">Not set</option></select></label>
+        <label><span class="visually-hidden">Sort spendings</span><select id="spending-sort"><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="largest">Largest amount</option></select></label>
+      </div>
+      <div id="spendings-content" class="content-area" aria-live="polite"></div>
+      <section class="category-summary" aria-labelledby="category-title">
+        <div class="subsection-heading"><h3 id="category-title">By category</h3><div class="category-summary-tools"><div class="category-mode-toggle" role="group" aria-label="By category payment mode"><button class="category-mode-button active" type="button" data-category-mode="all" aria-pressed="true">All</button><button class="category-mode-button" type="button" data-category-mode="Cash" aria-pressed="false">Cash</button><button class="category-mode-button" type="button" data-category-mode="UPI" aria-pressed="false">UPI</button></div><span id="category-total"></span></div></div>
+        <div id="category-chart" class="category-chart"></div>
+      </section>
+      <footer id="spendings-totals" class="list-totals"></footer>
+    </section>
+  </main>
+
+  <dialog id="record-dialog" class="record-dialog">
+    <form id="record-form" method="dialog">
+      <div class="dialog-heading"><div><p class="eyebrow red-text" id="form-eyebrow">KCL tracker</p><h2 id="form-title">Add record</h2></div><button class="icon-button" type="button" id="close-dialog" aria-label="Close form">×</button></div>
+      <div id="form-fields" class="form-grid"></div>
+      <p class="form-error hidden" id="form-error" role="alert"></p>
+      <div class="dialog-actions"><button class="button button-light" type="button" id="cancel-form">Cancel</button><button class="button button-primary" type="submit" id="save-record">Save record</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="image-dialog" class="image-dialog">
+    <button class="icon-button image-close" type="button" id="close-image" aria-label="Close image">×</button>
+    <img id="full-image" alt="Full-size bill">
+  </dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
