@@ -5,7 +5,7 @@ const SUPABASE_CONFIG = {
 
 const SPONSOR_TYPES = ["Cash", "In-kind", "Service"];
 const SPONSOR_COLUMNS = "id,name,contact_person,phone,sponsor_type,amount,details,received_on,status,payment_mode,logo,note,created_at";
-const SPENDING_COLUMNS = "id,spent_on,category,description,vendor,amount,paid_by,payment_mode,bill_photo,note,created_at";
+const SPENDING_COLUMNS = "id,spent_on,spent_time,category,description,vendor,amount,paid_by,payment_mode,bill_photo,note,created_at";
 const SPENDING_CATEGORIES = [
   "Ground and pitch", "Trophies and medals", "Jerseys and printing",
   "Posters and banners", "Food and refreshments", "Umpires and scorers",
@@ -42,6 +42,22 @@ const dateLabel = (value) => {
 const today = () => {
   const date = new Date();
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+};
+const currentTime = () => {
+  const date = new Date();
+  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+};
+const spendingDateLabel = (dateValue, timeValue) => {
+  const date = dateLabel(dateValue);
+  const match = String(timeValue ?? "").match(/^(\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$/);
+  if (!match) return date;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (hours > 23 || minutes > 59) return date;
+  const time = new Date(2000, 0, 1, hours, minutes).toLocaleTimeString("en-US", {
+    hour: "numeric", minute: "2-digit", hour12: true
+  });
+  return `${date}, ${time}`;
 };
 
 function getCashUpiTotals() {
@@ -137,6 +153,9 @@ async function loadData() {
     const [sponsorsResult, spendingsResult] = await Promise.all([
       sbClient.from("sponsors").select(SPONSOR_COLUMNS),
       sbClient.from("spendings").select(SPENDING_COLUMNS)
+        .order("spent_on", { ascending: false, nullsFirst: false })
+        .order("spent_time", { ascending: false, nullsFirst: false })
+        .order("created_at", { ascending: false, nullsFirst: false })
     ]);
     if (sponsorsResult.error || spendingsResult.error) {
       state.loading = false;
@@ -228,9 +247,22 @@ function filteredSpendings({ applyPaymentFilter = true } = {}) {
       && (!applyPaymentFilter || !mode || (mode === "unset" ? !rowMode : rowMode === mode));
   });
   const sort = $("#spending-sort").value;
-  rows.sort((a, b) => sort === "largest" ? amountValue(b.amount) - amountValue(a.amount)
-    : sort === "oldest" ? new Date(a.spent_on || 0) - new Date(b.spent_on || 0)
-      : new Date(b.spent_on || 0) - new Date(a.spent_on || 0));
+  const compareNewest = (a, b) => {
+    const dateOrder = String(b.spent_on || "").slice(0, 10).localeCompare(String(a.spent_on || "").slice(0, 10));
+    if (dateOrder) return dateOrder;
+    const aTime = String(a.spent_time || "");
+    const bTime = String(b.spent_time || "");
+    if (aTime !== bTime) {
+      if (!aTime) return 1;
+      if (!bTime) return -1;
+      const timeOrder = bTime.localeCompare(aTime);
+      if (timeOrder) return timeOrder;
+    }
+    return String(b.created_at || "").localeCompare(String(a.created_at || ""));
+  };
+  rows.sort((a, b) => sort === "largest"
+    ? amountValue(b.amount) - amountValue(a.amount) || compareNewest(a, b)
+    : sort === "oldest" ? -compareNewest(a, b) : compareNewest(a, b));
   return rows;
 }
 
@@ -240,7 +272,7 @@ function renderSpendingCard(row) {
   const details = [row.vendor && `Vendor: ${escapeHTML(row.vendor)}`, row.paid_by && `Paid by: ${escapeHTML(row.paid_by)}`, row.note && `Note: ${escapeHTML(row.note)}`].filter(Boolean).join(" · ");
   const actions = `<div class="record-controls"><button class="text-button" type="button" data-action="edit-spending" data-id="${escapeHTML(row.id)}">Edit</button><button class="text-button delete" type="button" data-action="delete-spending" data-id="${escapeHTML(row.id)}">Delete</button></div>`;
   return `<article class="spending-card">
-    <span class="spending-date">${dateLabel(row.spent_on)}</span>
+    <span class="spending-date">${spendingDateLabel(row.spent_on, row.spent_time)}</span>
     <div><div class="spending-tags"><span class="spending-category">${escapeHTML(row.category || "Other")}</span>${paymentModeChip(row.payment_mode)}</div><h3>${escapeHTML(row.description)}</h3></div>
     <div class="spending-description">${details || "—"}</div>
     <strong class="spending-amount">${money(row.amount)}</strong>
@@ -303,6 +335,7 @@ function makeSpendingFields(row = {}) {
   const options = (values, selected) => values.map((value) => `<option value="${escapeHTML(value)}" ${value === selected ? "selected" : ""}>${escapeHTML(value)}</option>`).join("");
   return `
     <label>Date<input name="spent_on" type="date" required value="${escapeHTML(row.spent_on || today())}"></label>
+    <label>Time<input name="spent_time" type="time" value="${escapeHTML(row.spent_time ? String(row.spent_time).slice(0, 5) : row.id ? "" : currentTime())}"></label>
     <label>Category<select name="category">${options(categories, currentCategory)}</select></label>
     <label class="wide">Description *<input name="description" required maxlength="240" value="${escapeHTML(row.description)}"></label>
     <label>Vendor<input name="vendor" maxlength="160" value="${escapeHTML(row.vendor)}"></label>
@@ -361,13 +394,14 @@ async function saveRecord(event) {
   const payload = {};
   const fields = kind === "sponsor"
     ? ["name", "contact_person", "phone", "sponsor_type", "amount", "details", "received_on", "status", "payment_mode", "note"]
-    : ["spent_on", "category", "description", "vendor", "amount", "paid_by", "payment_mode", "note"];
+    : ["spent_on", "spent_time", "category", "description", "vendor", "amount", "paid_by", "payment_mode", "note"];
   fields.forEach((field) => {
     const value = String(data[field] ?? "").trim();
     payload[field] = field === "amount"
       ? (value === "" && kind === "sponsor" ? 0 : Number(value))
       : value || null;
   });
+  if (kind === "spending") payload.spent_time = `${payload.spent_time || currentTime()}:00`;
   if (kind === "sponsor" && !payload.name) {
     showFormError("Enter a sponsor name.");
     return;
@@ -426,7 +460,7 @@ function downloadCSV(kind) {
   const rows = kind === "sponsor" ? filteredSponsors() : filteredSpendings();
   const columns = kind === "sponsor"
     ? [["Name", "name"], ["Contact person", "contact_person"], ["Phone", "phone"], ["Type", "sponsor_type"], ["Amount", "amount"], ["What they gave", "details"], ["Date", "received_on"], ["Status", "status"], ["Payment mode", "payment_mode"], ["Note", "note"]]
-    : [["Date", "spent_on"], ["Category", "category"], ["Description", "description"], ["Vendor", "vendor"], ["Amount", "amount"], ["Paid by", "paid_by"], ["Payment mode", "payment_mode"], ["Note", "note"]];
+    : [["Date", "spent_on"], ["Time", "spent_time"], ["Category", "category"], ["Description", "description"], ["Vendor", "vendor"], ["Amount", "amount"], ["Paid by", "paid_by"], ["Payment mode", "payment_mode"], ["Note", "note"]];
   const totals = getCashUpiTotals();
   const summaryRows = [
     [],
